@@ -31,14 +31,54 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
       .select('id, email, role, status')
       .eq('id', session.user.id)
       .single();
-    if (error) return null;
+    window.__pfProfileError = error || null;
+    if (error) {
+      console.error('getProfile: profiel ophalen mislukt', error);
+      return null;
+    }
     return data;
   };
 
+  // Full-screen notice for "signed in, but the profile could not be loaded"
+  // (RLS/timeout/missing profiles row). Without this, requireUser bounced to
+  // login.html, which sees the session and bounces back to index.html: a loop.
+  function showProfileError() {
+    const err = window.__pfProfileError;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;'
+      + 'justify-content:center;background:#101b28;color:#eef3f8;'
+      + 'font-family:"IBM Plex Sans",system-ui,sans-serif;padding:24px;text-align:center';
+    const msg = err ? String(err.message || err.code || err) : 'geen profielrij gevonden voor dit account';
+    box.innerHTML = `<div style="max-width:380px">
+      <h1 style="font-size:20px;margin:0 0 10px">Profiel niet geladen</h1>
+      <p style="color:#8ea2b8;font-size:14px;line-height:1.5;margin:0 0 8px">
+        Je bent ingelogd, maar je profiel kon niet worden opgehaald. Probeer het opnieuw of log uit.</p>
+      <p id="pfProfileErrMsg" style="color:#8ea2b8;font-size:12px;margin:0 0 18px"></p>
+      <button id="pfProfileRetry" style="font:inherit;font-size:13px;padding:8px 16px;border-radius:8px;margin-right:8px;
+        cursor:pointer;border:1px solid rgba(25,157,217,.4);background:rgba(25,157,217,.1);color:#199DD9">Opnieuw proberen</button>
+      <button id="pfProfileLogout" style="font:inherit;font-size:13px;padding:8px 16px;border-radius:8px;
+        cursor:pointer;border:1px solid rgba(25,157,217,.4);background:transparent;color:#199DD9">Uitloggen</button>
+    </div>`;
+    document.body.appendChild(box);
+    document.getElementById('pfProfileErrMsg').textContent = msg;
+    document.getElementById('pfProfileRetry').onclick = () => window.location.reload();
+    document.getElementById('pfProfileLogout').onclick = window.logout;
+  }
+
   // --- 4. Call at the top of any protected page (e.g. index.html) ---
   // Redirects to login if not signed in, or if the account is blocked.
+  // If signed in but the profile can't be loaded: retries once, then shows a
+  // notice instead of redirecting (see showProfileError).
   window.requireUser = async function requireUser() {
-    const profile = await window.getProfile();
+    let profile = await window.getProfile();
+    if (!profile && await window.getSession()) {
+      await new Promise(r => setTimeout(r, 700));
+      profile = await window.getProfile();
+      if (!profile) {
+        showProfileError();
+        return null;
+      }
+    }
     if (!profile) {
       window.location.href = 'login.html';
       return null;
