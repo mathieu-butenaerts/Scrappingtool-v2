@@ -1,4 +1,4 @@
--- Pagina-toegang voor Marktmonitor (scrappingtool), Leadbeheer en Maatman
+ -- Pagina-toegang voor Marktmonitor (scrappingtool), Leadbeheer en Maatman
 -- ---------------------------------------------------------------------------
 -- Eenmalig uitvoeren in de Supabase SQL-editor (Project > SQL Editor > New query).
 -- Alle drie de sites delen hetzelfde Supabase-project en dezelfde `profiles`,
