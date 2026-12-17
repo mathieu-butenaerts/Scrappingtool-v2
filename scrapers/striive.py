@@ -33,15 +33,21 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 # ---------------------------------------------------------------- login
 
 def _accept_cookies(page):
-    for txt in ["Alle cookies accepteren", "Alles accepteren", "Accepteren"]:
-        try:
-            b = page.query_selector(f"button:has-text('{txt}')")
-            if b and b.is_visible():
-                b.click()
-                page.wait_for_timeout(600)
-                return
-        except Exception:
-            pass
+    """Sluit de OneTrust-banner. De tekst hangt van de browsertaal af
+    ("Alle cookies accepteren" / "Accept All Cookies"), het id niet. Zolang de
+    donkere overlay blijft staan onderschept hij alle klikken op de pagina."""
+    try:
+        knop = page.locator("#onetrust-accept-btn-handler")
+        if knop.count() and knop.first.is_visible():
+            knop.first.click(timeout=5000)
+            page.wait_for_timeout(600)
+    except Exception:
+        pass
+    try:
+        page.wait_for_selector(".onetrust-pc-dark-filter", state="hidden", timeout=3000)
+    except Exception:
+        # laatste redmiddel: de hele consent-SDK uit de DOM halen
+        page.evaluate("document.getElementById('onetrust-consent-sdk')?.remove()")
 
 
 def _sessie_cookies():
@@ -52,7 +58,7 @@ def _sessie_cookies():
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
-        context = browser.new_context()
+        context = browser.new_context(locale="nl-NL")
         page = context.new_page()
 
         page.goto(f"{APP}/dashboard", timeout=60000)
