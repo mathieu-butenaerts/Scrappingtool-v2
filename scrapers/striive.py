@@ -37,10 +37,10 @@ def _accept_cookies(page):
     ("Alle cookies accepteren" / "Accept All Cookies"), het id niet. Zolang de
     donkere overlay blijft staan onderschept hij alle klikken op de pagina."""
     try:
-        knop = page.locator("#onetrust-accept-btn-handler")
-        if knop.count() and knop.first.is_visible():
-            knop.first.click(timeout=5000)
-            page.wait_for_timeout(600)
+        # de banner wordt na het laden van elke loginpagina opnieuw ingeladen
+        page.wait_for_selector("#onetrust-accept-btn-handler", state="visible", timeout=3000)
+        page.locator("#onetrust-accept-btn-handler").first.click(timeout=5000)
+        page.wait_for_timeout(600)
     except Exception:
         pass
     try:
@@ -48,6 +48,18 @@ def _accept_cookies(page):
     except Exception:
         # laatste redmiddel: de hele consent-SDK uit de DOM halen
         page.evaluate("document.getElementById('onetrust-consent-sdk')?.remove()")
+
+
+def _klik(page, selector):
+    """Klikt na het sluiten van de banner. Elke Auth0-stap is een nieuwe
+    pagina waarop de banner terug kan komen (stap 1 slaagde, stap 2 niet)."""
+    _accept_cookies(page)
+    try:
+        page.click(selector, timeout=8000)
+    except Exception:
+        # banner kwam na _accept_cookies alsnog terug: SDK weghalen en nogmaals
+        page.evaluate("document.getElementById('onetrust-consent-sdk')?.remove()")
+        page.click(selector, timeout=10000)
 
 
 def _sessie_cookies():
@@ -78,7 +90,7 @@ def _sessie_cookies():
         wachtwoordveld = page.locator("input[type='password']:visible").first
         try:
             if not wachtwoordveld.is_visible():
-                page.click(primair)
+                _klik(page, primair)
             wachtwoordveld.wait_for(state="visible", timeout=30000)
         except Exception:
             try:
@@ -88,7 +100,15 @@ def _sessie_cookies():
             raise RuntimeError(
                 f"Wachtwoordveld niet gevonden op {page.url.split('?')[0]}, zie debug_striive_login.png")
         wachtwoordveld.fill(wachtwoord)
-        page.click(primair)
+        try:
+            _klik(page, primair)
+        except Exception:
+            try:
+                page.screenshot(path="debug_striive_login.png", full_page=True)
+            except Exception:
+                pass
+            raise RuntimeError(
+                f"Klik op inloggen mislukt op {page.url.split('?')[0]}, zie debug_striive_login.png")
 
         try:
             page.wait_for_url(f"{APP}/**", timeout=30000)
