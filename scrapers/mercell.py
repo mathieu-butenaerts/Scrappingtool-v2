@@ -62,14 +62,20 @@ def _token():
         page.wait_for_timeout(8000)
 
         if not token:
-            page.goto("https://s2c.mercell.com/today", timeout=60000)
-            page.wait_for_timeout(10000)
-
-        if not token:
+            # Vastleggen vóór we wegnavigeren: anders overschrijft de publieke
+            # /today-pagina (met "Log in"-knop) de echte foutmelding van het
+            # loginscherm en is niet meer te zien waarom het inloggen mislukte.
             try:
                 page.screenshot(path="debug_mercell_login.png", full_page=True)
+                fouten = page.locator(
+                    ".validation-summary-errors, .field-validation-error, "
+                    ".alert, [role='alert'], .error").all_inner_texts()
+                print(f"    loginscherm na wachtwoord: {page.url.split('?')[0]} "
+                      f"| melding: {' / '.join(t.strip() for t in fouten if t.strip())[:200] or '-'}")
             except Exception:
                 pass
+            page.goto("https://s2c.mercell.com/today", timeout=60000)
+            page.wait_for_timeout(10000)
 
         browser.close()
 
